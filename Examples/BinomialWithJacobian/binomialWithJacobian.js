@@ -58,7 +58,7 @@ let sis = new SIS({
             return lh;
         },
 
-        nParticles : 1000
+        nParticles : 2000
     },
     {
         logging : true
@@ -72,4 +72,6 @@ for(let i = 0; i < n; i++){
 console.log("Generating theta: " + genTheta);
 console.log(`Posterior mean after ${n} observations: ${sis.getMarginalMus()}`);
 console.log(`Posterior sd after ${n} observations: ${sis.getMarginalSDs()}`);
+console.log(`2.5% and 97.5% quantiles of the` +
+    `posterior ${Functions.quantile(sis.getIIDSample().getCol(0), [0.025, 0.975])}`);
 
