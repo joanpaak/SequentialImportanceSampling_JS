@@ -1,6 +1,6 @@
 /**
  * SEQUENTIAL IMPORTANCE SAMPLING WITH TEMPERING
- * version 0.1
+ * version 0.12
  */
 
 class Matrix{
@@ -116,6 +116,7 @@ class SIS{
         }
 
         // TODO: Mayhaps tests for seeing if these are functions
+        // if(typeof(settings.drawFromPrior) != "function") return
         if(settings.drawFromPrior === undefined){
             throw new Error("You must specify function for sampling from prior");
         }
@@ -151,6 +152,49 @@ class SIS{
             this.checkAndFixProbArray(postProb);
 
             return postProb;
+        }
+
+        /**
+         * Calculates posterior probability when the likelihood for te last observation
+         * is L(y | theta)^(j/k). Called mainly (read: only) from the rejuvenation algorithm.
+         * @param {Matrix} theta 
+         * @param {Matrix} y 
+         * @param {Number} j Current tempering step
+         * @param {Number} k Number of tempering steps
+         * @returns Array of posterior probabilities
+         */
+        this.posteriorTempered = (theta, y, j, k) => {
+            if(y.nrow === 0){
+                return this.prior(theta);
+            } else if(y.nrow === 1){
+                let prior = this.prior(theta);
+                let likelihood = this.likelihood(y, theta);
+
+                for(let i = 0; i < lastLikelihood.length; i++){
+                    likelihood[i] = Math.pow(likelihood[i], j/k);
+                }
+
+                let post = this.arrMult(prior, likelihood);
+                this.checkAndFixProbArray(post);
+
+                return post;
+            } else if(y.nrow > 1){
+                let yDataWOLast = y.getData().slice(0, y.nrow - 1); // TODO: CHECK INDEXING
+                let yMatWOLast = new Matrix(yDataWOLast);
+
+                let postWOLast = this.posterior(theta, yMatWOLast);
+                let lastLikelihood = this.likelihood(y.getRow(y.nrow - 1), theta);
+
+                for(let i = 0; i < lastLikelihood.length; i++){
+                    lastLikelihood[i] = Math.pow(lastLikelihood[i], j/k);
+                }
+
+                let post = this.arrMult(postWOLast, lastLikelihood);
+                this.checkAndFixProbArray(post);
+                return post;
+            }  else {
+                throw new Error("Error in posterior calculations, could not find number of observations");
+            }
         }
 
         this.nParticles = settings.nParticles;
@@ -309,17 +353,27 @@ class SIS{
 
             if(this.nEff(this.w) < this.rejuvenationLimitN | forceRejuvenation){
                 for(let j = 0; j < this.opt.nRejuvenationSteps; j++){
-                    this.rejuvenate();
+                    this.rejuvenate(j, this.opt.k);
                 }
             }
         }
     }
 
-    rejuvenate(){
-        let pprop;
+    /**
+     * NOTE: If this is called from inside the rejuvenation loop
+     * we use the tempered posterior i.e. one in which the likelihood for
+     * the last observation is L(y | theta)^(j/k)
+     * @param {Number} j Current tempering step
+     * @param {Number} k Total number of tempering steps
+     */
+    rejuvenate(j, k){
+        if(j === undefined) j = 1;
+        if(k === undefined) k = 1;
+
+        let pProposal; 
         let mhrat;
         let nAccepted = 0;
-        let pcur;
+        let pCurrent; 
         let margMus = new Array(this.nDim);
         let margSDs = new Array(this.nDim);
 
@@ -351,8 +405,13 @@ class SIS{
                 this.nParticles, margMus[i], margSDs[i], this.opt.nu));
         }
 
-        let pCurrent = this.posterior(this.theta, this.y);
-        let pProposal = this.posterior(proposals, this.y);
+        if(j === 1 & k === 1){
+            pCurrent = this.posterior(this.theta, this.y);
+            pProposal = this.posterior(proposals, this.y);
+        } else {
+            pCurrent = this.posteriorTempered(this.theta, this.y, j, k);
+            pProposal = this.posteriorTempered(proposals, this.y, j, k);
+        }
 
         for(let i = 0; i < this.nParticles; i++){
             mhrat = this.multiTPDF(this.theta.getRow(i), margMus, margSDs, this.opt.nu) /
@@ -521,6 +580,7 @@ class SIS{
      * @param {Number} nu 
      */
     tPDF(x, mu, s, nu){
+        // TODO: Use the actual PDF
         x = (x - mu) / s;
 
         let d = Math.pow(1 + (x * x) / nu, -(nu + 1) / 2);
