@@ -427,4 +427,18 @@ class Functions{
 
         return p;
     }
+    
+    // Type R-2 from: https://en.wikipedia.org/wiki/Quantile#Estimating_quantiles_from_a_sample
+    static quantile(x, p){
+    	let h; 
+    	let q = new Array(p.length);
+    	let x_sorted = x.sort((a, b) => a - b);
+    	
+    	for(let i = 0; i < p.length; i++){
+    		h = p[i] * x.length + 0.5;
+    		q[i] = (x_sorted[Math.ceiling(h - 0.5)] + x_sorted[Math.floor(h + 0.5)]) / 2.0;
+    	}
+    	
+    	return q;
+    }
 }
